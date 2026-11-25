@@ -1,0 +1,1 @@
+This project aims to connect the deaf people with others, making communication easier and dynamic.
