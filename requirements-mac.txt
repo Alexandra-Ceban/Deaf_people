@@ -1,0 +1,14 @@
+# Tested on macOS (Apple Silicon), Python 3.11.
+# Rebuild: uv venv --python 3.11 .venv && uv pip install --python .venv/bin/python -r requirements-mac.txt
+torch==2.15.0
+torchvision==0.29.2
+torchaudio==2.11.1
+pytorch-lightning
+sentencepiece==0.2.3
+av
+# mediapipe >= 1.x removed the legacy mp.solutions API that the repo's detector uses.
+mediapipe==0.10.14
+opencv-python
+scikit-image==0.26.0
+tqdm
+ffmpeg-python
