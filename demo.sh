@@ -14,7 +14,7 @@ OUT_FILE="${BASENAME}_transcript.txt"
 
 # Activate Python 3.12 environment if not already active
 if [ -z "$VIRTUAL_ENV" ]; then
-    source .venv312/bin/activate
+    if [ -d .venv ]; then source .venv/bin/activate; else source .venv312/bin/activate; fi
 fi
 
 echo "Splitting '$VIDEO' into ${CHUNK_SEC}-second chunks..."
