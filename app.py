@@ -7,6 +7,7 @@ import argparse
 import os
 import sys
 import tempfile
+import time
 
 # Must be set before gradio is imported: no usage statistics are sent.
 os.environ["GRADIO_ANALYTICS_ENABLED"] = "False"
@@ -60,6 +61,15 @@ def to_browser_mp4(source, target, size):
     return target
 
 
+def progress_text(number, total, elapsed):
+    """Status after a part is done. The time left assumes the other parts take as long on average."""
+    if number == total:
+        return f"Part {number} of {total} done. Preparing the captioned video..."
+    minutes = round(elapsed / number * (total - number) / 60)
+    left = "less than a minute" if minutes < 1 else f"about {minutes} minute{'s' if minutes > 1 else ''}"
+    return f"Part {number} of {total} done. Reading part {number + 1}... {left} left."
+
+
 def write_file(path, text):
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
@@ -72,6 +82,7 @@ def build_app(reader):
             yield {status: "**Upload or record a video first.**"}
             return
         parts = []
+        started = time.monotonic()
         # Gradio copies the files it shows, so the work folder can be deleted at the end.
         with tempfile.TemporaryDirectory() as tmp:
             yield {status: "Preparing the video and reading the first part...", transcript: "",
@@ -80,7 +91,7 @@ def build_app(reader):
                 for part in transcribe_parts(reader, video, PART_SECONDS, tmp, save_crops=True):
                     parts.append(part)
                     update = {transcript: "\n".join(p.line for p in parts),
-                              status: f"Read part {part.number} of {part.total}."}
+                              status: progress_text(part.number, part.total, time.monotonic() - started)}
                     if part.crop_path:
                         update[crop] = to_browser_mp4(
                             part.crop_path, os.path.join(tmp, f"mouth_{part.number:03d}.mp4"), "288:288")
