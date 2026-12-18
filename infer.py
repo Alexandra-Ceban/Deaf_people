@@ -6,6 +6,7 @@ Usage:
 """
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -62,6 +63,11 @@ def main():
     p.add_argument("--ckpt", default=DEFAULT_CKPT)
     p.add_argument("--save-crop", help="Write the 88x88 mouth crop video here (for debugging)")
     a = p.parse_args()
+
+    if not os.path.isfile(a.ckpt):
+        sys.exit(f"Checkpoint not found: {a.ckpt}\nDownload it (see Model zoo in README.md) into weights/.")
+    if shutil.which("ffmpeg") is None:
+        sys.exit("ffmpeg not found. Install it first (macOS: brew install ffmpeg).")
 
     t0 = time.time()
     args = argparse.Namespace(modality="video")
