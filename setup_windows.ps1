@@ -33,7 +33,7 @@ Write-Host "Installing packages (this can take several minutes)..."
 & $venvPython -m pip install --disable-pip-version-check -r requirements-windows.txt
 if ($LASTEXITCODE -ne 0) { Stop-Setup "Package installation failed. See the messages above." }
 
-& $venvPython -c "import cv2, gdown, imageio_ffmpeg, mediapipe, pytorch_lightning, sentencepiece, skimage, torch, torchaudio, torchvision; mediapipe.solutions.face_detection"
+& $venvPython -c "import cv2, gdown, gradio, imageio_ffmpeg, mediapipe, pytorch_lightning, sentencepiece, skimage, torch, torchaudio, torchvision; mediapipe.solutions.face_detection"
 if ($LASTEXITCODE -ne 0) { Stop-Setup "The packages were installed but do not load. See the messages above." }
 
 Write-Host "Setup finished." -ForegroundColor Green

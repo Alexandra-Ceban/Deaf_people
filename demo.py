@@ -9,6 +9,9 @@ import glob
 import os
 import sys
 import tempfile
+from dataclasses import dataclass
+
+import cv2
 
 from infer import DEFAULT_CKPT, LipReader, LipReadError, run_ffmpeg
 
@@ -16,9 +19,50 @@ from infer import DEFAULT_CKPT, LipReader, LipReadError, run_ffmpeg
 def split_video(path, out_dir, seconds):
     run_ffmpeg(["-i", path, "-c:v", "libx264", "-preset", "veryfast", "-an",
                 "-force_key_frames", f"expr:gte(t,n_forced*{seconds})",
-                "-f", "segment", "-segment_time", str(seconds), "-reset_timestamps", "1",
+                # The delta allows for rounding. Without it ffmpeg can miss a cut and make a part twice as long.
+                "-f", "segment", "-segment_time", str(seconds), "-segment_time_delta", "0.1",
+                "-reset_timestamps", "1",
                 os.path.join(out_dir, "part_%03d.mp4")])
     return sorted(glob.glob(os.path.join(glob.escape(out_dir), "part_*.mp4")))
+
+
+@dataclass
+class Part:
+    """Result for one part of the video. Either text or error is set."""
+    number: int
+    total: int
+    start: float  # seconds from the beginning of the video
+    end: float
+    text: str | None = None
+    error: str | None = None
+    crop_path: str | None = None
+
+    @property
+    def line(self):
+        return self.text if self.error is None else f"[part {self.number} could not be read]"
+
+
+def video_seconds(path):
+    cap = cv2.VideoCapture(path)
+    fps, frames = cap.get(cv2.CAP_PROP_FPS), cap.get(cv2.CAP_PROP_FRAME_COUNT)
+    cap.release()
+    return frames / fps if fps else 0.0
+
+
+def transcribe_parts(reader, video, seconds, work_dir, save_crops=False):
+    """Split the video into parts inside work_dir and yield a Part as each one is read."""
+    paths = split_video(video, work_dir, seconds)
+    start = 0.0
+    for number, path in enumerate(paths, 1):
+        part = Part(number, len(paths), start, start + video_seconds(path))
+        crop_path = os.path.join(work_dir, f"crop_{number:03d}.mp4") if save_crops else None
+        try:
+            part.text = reader.transcribe(path, crop_path)
+            part.crop_path = crop_path
+        except LipReadError as e:
+            part.error = str(e)
+        start = part.end
+        yield part
 
 
 def positive_int(value):
@@ -40,29 +84,24 @@ def main():
     out_file = os.path.splitext(os.path.basename(a.video))[0] + "_transcript.txt"
 
     reader = LipReader(a.ckpt)
-    lines, texts, failed = [], [], 0
+    parts = []
     with tempfile.TemporaryDirectory() as tmp:
         print(f"Splitting '{a.video}' into {a.chunk_seconds}-second parts...", flush=True)
-        parts = split_video(a.video, tmp, a.chunk_seconds)
-        for i, part in enumerate(parts, 1):
-            print(f"Part {i}/{len(parts)}...", flush=True)
-            try:
-                text = reader.transcribe(part)
-                texts.append(text)
-                lines.append(text)
-                print(f"-> {text}", flush=True)
-            except LipReadError as e:
-                failed += 1
-                lines.append(f"[part {i} could not be read]")
-                print(f"Part {i} failed: {e}", file=sys.stderr, flush=True)
+        for part in transcribe_parts(reader, a.video, a.chunk_seconds, tmp):
+            parts.append(part)
+            if part.error is None:
+                print(f"Part {part.number}/{part.total} -> {part.text}", flush=True)
+            else:
+                print(f"Part {part.number}/{part.total} failed: {part.error}", file=sys.stderr, flush=True)
             # Save as we go, but never replace an old transcript with nothing.
-            if texts:
+            if any(p.error is None for p in parts):
                 with open(out_file, "w", encoding="utf-8") as f:
-                    f.write("\n".join(lines) + "\n")
+                    f.write("\n".join(p.line for p in parts) + "\n")
 
-    if not texts:
+    failed = sum(p.error is not None for p in parts)
+    if failed == len(parts):
         raise LipReadError("No part of the video could be read, so no transcript was saved.")
-    print("\nFULL TRANSCRIPT:\n" + " ".join(lines))
+    print("\nFULL TRANSCRIPT:\n" + " ".join(p.line for p in parts))
     print(f"\nSaved to: {out_file}")
     if failed:
         sys.exit(f"Warning: {failed} of {len(parts)} parts could not be read.")

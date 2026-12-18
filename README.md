@@ -34,11 +34,23 @@ Download the model weights (955 MB, into `weights/`):
 .\.venv\Scripts\python.exe download_weights.py
 ```
 
+If Google Drive blocks the download, the script uses a copy on Hugging Face. Either way it checks the file's fingerprint before installing it.
+
 Lip-read a video. The transcript is saved as `<video name>_transcript.txt` in the current folder:
 
 ```powershell
 .\.venv\Scripts\python.exe demo.py another4_20s.mp4
 ```
+
+Or use the web interface, which opens in your browser:
+
+```powershell
+.\.venv\Scripts\python.exe app.py
+```
+
+Upload or record a video and press **Read lips**. The text appears part by part, then the video is shown with captions, and you can download the transcript and an `.srt` subtitle file. Everything runs on your computer and videos are not uploaded anywhere. Press Ctrl+C in the terminal to stop it. If you set up the project before the interface was added, run `setup_windows.ps1` again first.
+
+Without a graphics card this is slow: a 20-second video took about 2.5 minutes on a Ryzen 7 laptop.
 
 `demo.py` splits the video into 12-second parts (change with `--chunk-seconds`) and loads the model once for all of them. A part that cannot be read, for example because no face is visible, is reported and marked in the transcript, and the rest still runs. For a single short clip, use `infer.py`.
 
