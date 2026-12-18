@@ -14,6 +14,34 @@ This repository is an open-sourced framework for speech recognition, with a prim
 
 By using this repository, you can achieve a word error rate (WER) of 20.3% for visual speech recognition (VSR) and 1.0% for audio speech recognition (ASR) on LRS3. This repository also provides API and pipeline tutorials.
 
+## Quick start on Windows
+
+You need Python 3.11 (64-bit). If `py -3.11 --version` fails, install it and open a new terminal:
+
+```powershell
+winget install Python.Python.3.11
+```
+
+Then, in this folder, create the environment (`.venv`) and install the packages. No separate ffmpeg install is needed:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup_windows.ps1
+```
+
+Download the model weights (955 MB, into `weights/`):
+
+```powershell
+.\.venv\Scripts\python.exe download_weights.py
+```
+
+Lip-read a video. The transcript is saved as `<video name>_transcript.txt` in the current folder:
+
+```powershell
+.\.venv\Scripts\python.exe demo.py another4_20s.mp4
+```
+
+`demo.py` splits the video into 12-second parts (change with `--chunk-seconds`) and loads the model once for all of them. A part that cannot be read, for example because no face is visible, is reported and marked in the transcript, and the rest still runs. For a single short clip, use `infer.py`.
+
 ## Setup
 
 1. Install PyTorch (pytorch, torchvision, torchaudio) and necessary packages:

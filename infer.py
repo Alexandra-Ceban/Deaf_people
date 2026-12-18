@@ -1,11 +1,14 @@
 """Lip-read a video file with Auto-AVSR (video-only VSR).
 
-Usage:
-    .venv/bin/python infer.py path/to/video.mp4
-    .venv/bin/python infer.py video.mp4 --ckpt weights/vsr_trlrs2lrs3vox2avsp_base.pth --save-crop crop.mp4
+Usage (with the virtual environment activated):
+    python infer.py path/to/video.mp4
+    python infer.py video.mp4 --ckpt weights/vsr_trlrs2lrs3vox2avsp_base.pth --save-crop crop.mp4
+
+For videos longer than about 15 seconds use demo.py, which splits them first.
 """
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -26,15 +29,31 @@ from preparation.detectors.mediapipe.video_process import VideoProcess  # noqa: 
 DEFAULT_CKPT = os.path.join(ROOT, "weights", "vsr_trlrs2lrs3vox2avsp_base.pth")
 
 
+class LipReadError(Exception):
+    """A problem the user can act on (missing file, no face in the video, ...)."""
+
+
+def run_ffmpeg(args):
+    """Run ffmpeg from PATH, or the copy bundled with the imageio-ffmpeg package."""
+    exe = shutil.which("ffmpeg")
+    if exe is None:
+        try:
+            import imageio_ffmpeg
+        except ImportError:
+            raise LipReadError("ffmpeg not found. Install it, or run: pip install imageio-ffmpeg") from None
+        exe = imageio_ffmpeg.get_ffmpeg_exe()
+    result = subprocess.run([exe, "-nostdin", "-loglevel", "error", "-y", *args],
+                            stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+    if result.returncode != 0:
+        raise LipReadError(f"ffmpeg failed: {result.stderr.strip()}")
+
+
 def load_video_25fps(path):
     """Re-encode to 25 fps (the model's training rate) and return RGB frames (T, H, W, 3)."""
     with tempfile.TemporaryDirectory() as tmp:
         out = os.path.join(tmp, "v25.mp4")
-        subprocess.run(
-            ["ffmpeg", "-loglevel", "error", "-y", "-i", path, "-an", "-r", "25",
-             "-pix_fmt", "yuv420p", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", out],
-            check=True,
-        )
+        run_ffmpeg(["-i", path, "-an", "-r", "25", "-pix_fmt", "yuv420p",
+                    "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", out])
         cap = cv2.VideoCapture(out)
         frames = []
         while True:
@@ -44,7 +63,7 @@ def load_video_25fps(path):
             frames.append(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
         cap.release()
     if not frames:
-        raise RuntimeError(f"No frames read from {path}")
+        raise LipReadError(f"No frames could be read from {path}")
     return np.stack(frames)
 
 
@@ -56,38 +75,64 @@ def save_crop(video, path):
     vw.release()
 
 
+class LipReader:
+    """Loads the model once; call transcribe() for as many videos as needed."""
+
+    def __init__(self, ckpt=DEFAULT_CKPT):
+        if not os.path.isfile(ckpt):
+            raise LipReadError(f"Model weights not found: {ckpt}\nDownload them with: python download_weights.py")
+        t0 = time.time()
+        self.model = ModelModule(argparse.Namespace(modality="video"))
+        self.model.model.load_state_dict(torch.load(ckpt, map_location="cpu"))
+        self.model.eval()
+        self.detector = LandmarksDetector()
+        self.video_process = VideoProcess(convert_gray=False)
+        self.transform = VideoTransform(subset="test")
+        print(f"[model loaded in {time.time() - t0:.1f}s]", file=sys.stderr)
+
+    def crop_mouth(self, video):
+        try:
+            mouth = self.video_process(video, self.detector(video))
+        except AssertionError as e:  # raised by the detector when no frame has a face
+            raise LipReadError(f"No usable face found in the video ({e})") from e
+        except OverflowError as e:  # raised by cut_patch
+            raise LipReadError(f"The mouth could not be cropped reliably ({e})") from e
+        if mouth is None:
+            raise LipReadError("No usable face found in the video")
+        return mouth
+
+    def transcribe(self, path, crop_path=None):
+        if not os.path.isfile(path):
+            raise LipReadError(f"Video not found: {path}")
+        t0 = time.time()
+        video = load_video_25fps(path)
+        mouth = self.crop_mouth(video)
+        if crop_path:
+            save_crop(mouth, crop_path)
+        x = self.transform(torch.tensor(mouth).permute(0, 3, 1, 2))
+        print(f"[{len(video)} frames ({len(video) / 25:.1f}s) preprocessed in {time.time() - t0:.1f}s]",
+              file=sys.stderr)
+
+        t0 = time.time()
+        with torch.no_grad():
+            text = self.model(x)
+        print(f"[decoded in {time.time() - t0:.1f}s]", file=sys.stderr)
+        return text
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("video")
     p.add_argument("--ckpt", default=DEFAULT_CKPT)
-    p.add_argument("--save-crop", help="Write the 88x88 mouth crop video here (for debugging)")
+    p.add_argument("--save-crop", help="Write the 96x96 mouth crop video here (for debugging)")
     a = p.parse_args()
 
-    t0 = time.time()
-    args = argparse.Namespace(modality="video")
-    model = ModelModule(args)
-    model.model.load_state_dict(torch.load(a.ckpt, map_location="cpu"))
-    model.eval()
-    print(f"[model loaded in {time.time() - t0:.1f}s]", file=sys.stderr)
-
-    t0 = time.time()
-    video = load_video_25fps(a.video)
-    landmarks = LandmarksDetector()(video)
-    mouth = VideoProcess(convert_gray=False)(video, landmarks)
-    if mouth is None:
-        sys.exit("Mouth crop failed: no face found in the video.")
-    if a.save_crop:
-        save_crop(mouth, a.save_crop)
-    x = torch.tensor(mouth).permute(0, 3, 1, 2)
-    x = VideoTransform(subset="test")(x)
-    print(f"[{len(video)} frames ({len(video) / 25:.1f}s) preprocessed in {time.time() - t0:.1f}s]",
-          file=sys.stderr)
-
-    t0 = time.time()
-    with torch.no_grad():
-        text = model(x)
-    print(f"[decoded in {time.time() - t0:.1f}s]", file=sys.stderr)
-    print(text)
+    try:
+        if not os.path.isfile(a.video):
+            raise LipReadError(f"Video not found: {a.video}")
+        print(LipReader(a.ckpt).transcribe(a.video, a.save_crop))
+    except LipReadError as e:
+        sys.exit(f"Error: {e}")
 
 
 if __name__ == "__main__":

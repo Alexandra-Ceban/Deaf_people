@@ -1,0 +1,15 @@
+# Tested on Windows 11, Python 3.11 (64-bit), CPU only.
+# Install with setup_windows.ps1 (see README).
+torch==2.15.0
+torchvision==0.29.2
+torchaudio==2.11.1
+pytorch-lightning==2.6.6
+sentencepiece==0.2.3
+# Newer mediapipe releases remove the mp.solutions API that the face detector uses.
+# mediapipe also installs OpenCV and a compatible numpy (<2).
+mediapipe==0.10.21
+scikit-image==0.26.0
+# Provides ffmpeg, so it does not have to be installed separately.
+imageio-ffmpeg==0.8.2
+# Downloads the model weights from Google Drive.
+gdown==7.0.0

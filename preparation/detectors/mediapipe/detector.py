@@ -29,12 +29,12 @@ class LandmarksDetector:
                 landmarks.append(None)
                 continue
             face_points = []
+            max_id, max_size = 0, 0
             for idx, detected_faces in enumerate(results.detections):
-                max_id, max_size = 0, 0
                 bboxC = detected_faces.location_data.relative_bounding_box
                 ih, iw, ic = frame.shape
                 bbox = int(bboxC.xmin * iw), int(bboxC.ymin * ih), int(bboxC.width * iw), int(bboxC.height * ih)
-                bbox_size = (bbox[2] - bbox[0]) + (bbox[3] - bbox[1])
+                bbox_size = bbox[2] * bbox[3]  # bbox is (x, y, width, height)
                 if bbox_size > max_size:
                     max_id, max_size = idx, bbox_size
                 lmx = [
