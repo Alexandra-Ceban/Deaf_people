@@ -11,3 +11,4 @@ outputs/
 .venv
 weights/
 .venv312/
+*_errors.log
