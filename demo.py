@@ -19,7 +19,9 @@ from infer import DEFAULT_CKPT, LipReader, LipReadError, run_ffmpeg
 def split_video(path, out_dir, seconds):
     run_ffmpeg(["-i", path, "-c:v", "libx264", "-preset", "veryfast", "-an",
                 "-force_key_frames", f"expr:gte(t,n_forced*{seconds})",
-                "-f", "segment", "-segment_time", str(seconds), "-reset_timestamps", "1",
+                # The delta allows for rounding. Without it ffmpeg can miss a cut and make a part twice as long.
+                "-f", "segment", "-segment_time", str(seconds), "-segment_time_delta", "0.1",
+                "-reset_timestamps", "1",
                 os.path.join(out_dir, "part_%03d.mp4")])
     return sorted(glob.glob(os.path.join(glob.escape(out_dir), "part_*.mp4")))
 
