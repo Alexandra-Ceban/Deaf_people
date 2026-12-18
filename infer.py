@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 import cv2
@@ -88,20 +89,25 @@ class LipReader:
         self.detector = LandmarksDetector()
         self.video_process = VideoProcess(convert_gray=False)
         self.transform = VideoTransform(subset="test")
+        self.lock = threading.Lock()  # the model and the detector can only read one video at a time
         print(f"[model loaded in {time.time() - t0:.1f}s]", file=sys.stderr)
 
     def crop_mouth(self, video):
         try:
             mouth = self.video_process(video, self.detector(video))
         except AssertionError as e:  # raised by the detector when no frame has a face
-            raise LipReadError(f"No usable face found in the video ({e})") from e
+            raise LipReadError("No face was found in this part of the video") from e
         except OverflowError as e:  # raised by cut_patch
             raise LipReadError(f"The mouth could not be cropped reliably ({e})") from e
         if mouth is None:
-            raise LipReadError("No usable face found in the video")
+            raise LipReadError("No face was found in this part of the video")
         return mouth
 
     def transcribe(self, path, crop_path=None):
+        with self.lock:
+            return self._transcribe(path, crop_path)
+
+    def _transcribe(self, path, crop_path):
         if not os.path.isfile(path):
             raise LipReadError(f"Video not found: {path}")
         t0 = time.time()
