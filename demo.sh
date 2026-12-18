@@ -34,7 +34,7 @@ echo "=========================================="
 FULL_TEXT=""
 for f in "$CHUNK_DIR"/part_*.mp4; do
     echo "Processing $(basename "$f")..."
-    TEXT=$(python infer.py "$f" --ckpt weights/vsr_trlrs2lrs3vox2avsp_base.pth 2>/dev/null)
+    TTEXT=$(python infer.py "$f" --ckpt weights/vsr_trlrs2lrs3vox2avsp_base.pth 2>>"${BASENAME}_errors.log")
     echo "-> $TEXT"
     echo "$TEXT" >> "$OUT_FILE"
     FULL_TEXT="${FULL_TEXT} ${TEXT}"
