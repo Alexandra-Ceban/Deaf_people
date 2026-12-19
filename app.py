@@ -14,11 +14,12 @@ os.environ["GRADIO_ANALYTICS_ENABLED"] = "False"
 
 import gradio as gr  # noqa: E402
 
+from captions import make_captions, progress_text, to_srt  # noqa: E402
 from demo import transcribe_parts  # noqa: E402
-from infer import BEAM_SIZE_HELP, DEFAULT_BEAM_SIZE, DEFAULT_CKPT, DEVICE_HELP, DEVICES, LipReader, LipReadError, run_ffmpeg  # noqa: E402
+from infer import (BEAM_SIZE_HELP, DEFAULT_BEAM_SIZE, DEFAULT_CKPT, DEVICE_HELP, DEVICES,  # noqa: E402
+                   LipReader, LipReadError, run_ffmpeg)
 
 PART_SECONDS = 12
-WORDS_PER_CAPTION = 8
 
 CSS = """
 #transcript textarea { font-size: 1.75rem; line-height: 1.5; font-weight: 500; }
@@ -26,48 +27,11 @@ CSS = """
 """
 
 
-def make_captions(parts):
-    """Break each part's text into short captions: [(start, end, text), ...].
-
-    The model gives no word timings, so a part's words are spread evenly over its duration.
-    """
-    captions = []
-    for part in parts:
-        words = (part.text or "").split()
-        if not words:
-            continue
-        seconds_per_word = (part.end - part.start) / len(words)
-        for i in range(0, len(words), WORDS_PER_CAPTION):
-            chunk = words[i:i + WORDS_PER_CAPTION]
-            start = part.start + i * seconds_per_word
-            captions.append((start, start + len(chunk) * seconds_per_word, " ".join(chunk)))
-    return captions
-
-
-def srt_time(seconds):
-    ms = round(seconds * 1000)
-    return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
-
-
-def to_srt(captions):
-    return "\n".join(f"{n}\n{srt_time(start)} --> {srt_time(end)}\n{text}\n"
-                     for n, (start, end, text) in enumerate(captions, 1))
-
-
 def to_browser_mp4(source, target, size):
     """Convert to H.264 so that every browser can play it."""
     run_ffmpeg(["-i", source, "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
                 "-vf", f"scale={size}", "-c:a", "aac", "-movflags", "+faststart", target])
     return target
-
-
-def progress_text(number, total, elapsed):
-    """Status after a part is done. The time left assumes the other parts take as long on average."""
-    if number == total:
-        return f"Part {number} of {total} done. Preparing the captioned video..."
-    minutes = round(elapsed / number * (total - number) / 60)
-    left = "less than a minute" if minutes < 1 else f"about {minutes} minute{'s' if minutes > 1 else ''}"
-    return f"Part {number} of {total} done. Reading part {number + 1}... {left} left."
 
 
 def write_file(path, text):
