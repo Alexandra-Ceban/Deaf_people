@@ -52,7 +52,9 @@ class ModelModule(LightningModule):
         return [optimizer], [scheduler]
 
     def forward(self, sample):
-        self.beam_search = get_beam_search_decoder(self.model, self.token_list)
+        # Build the decoder once and use it again for each video: it keeps no state between calls.
+        if getattr(self, "beam_search", None) is None:
+            self.beam_search = get_beam_search_decoder(self.model, self.token_list)
         x = self.model.frontend(sample.unsqueeze(0))
         x = self.model.proj_encoder(x)
         enc_feat, _ = self.model.encoder(x, None)
