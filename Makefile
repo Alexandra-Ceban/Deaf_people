@@ -9,3 +9,6 @@ app:
 
 demo:
 	./demo.sh
+
+test:
+	python -m unittest

@@ -14,6 +14,7 @@ os.environ["GRADIO_ANALYTICS_ENABLED"] = "False"
 
 import gradio as gr  # noqa: E402
 
+from accuracy_page import build_accuracy_page  # noqa: E402
 from captions import make_captions, progress_text, to_srt  # noqa: E402
 from demo import transcribe_parts  # noqa: E402
 from infer import (BEAM_SIZE_HELP, DEFAULT_BEAM_SIZE, DEFAULT_CKPT, DEVICE_HELP, DEVICES,  # noqa: E402
@@ -85,6 +86,7 @@ def build_app(reader):
 
     # delete_cache: remove uploaded videos and results older than an hour, and on exit.
     with gr.Blocks(title="Lip Readers", delete_cache=(600, 3600)) as app:
+        gr.Navbar(main_page_name="Read lips")  # the name of this page in the navigation bar
         gr.Markdown("# Lip Readers\nTurns lip movements in a video into text. It does not use the sound.")
         with gr.Row():
             with gr.Column():
@@ -110,6 +112,10 @@ def build_app(reader):
         job = start.click(read_lips, source, [status, transcript, crop, captioned, files], show_progress="minimal")
         stop.click(lambda: "Stopped. Wait a few seconds before starting again, while the current part finishes.",
                    None, status, cancels=job, queue=False)
+
+    # A second page, shown in the navigation bar, for measuring how many words were read correctly.
+    with app.route("Check accuracy", "/accuracy"):
+        build_accuracy_page()
     return app
 
 

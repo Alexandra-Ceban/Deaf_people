@@ -48,7 +48,7 @@ Or use the web interface, which opens in your browser:
 .\.venv\Scripts\python.exe app.py
 ```
 
-Upload or record a video and press **Read lips**. The text appears part by part, then the video is shown with captions, and you can download the transcript and an `.srt` subtitle file. Everything runs on your computer and videos are not uploaded anywhere. Press Ctrl+C in the terminal to stop it. If you set up the project before the interface was added, run `setup_windows.ps1` again first.
+Upload or record a video and press **Read lips**. The text appears part by part, then the video is shown with captions, and you can download the transcript and an `.srt` subtitle file. A second page, **Check accuracy** (in the bar at the top), scores the text against what was really said. Everything runs on your computer and videos are not uploaded anywhere. Press Ctrl+C in the terminal to stop it. If you set up the project before the interface was added, run `setup_windows.ps1` again first.
 
 Without a graphics card this is slow: a 20-second video took about 2.5 minutes on a Ryzen 7 laptop.
 
@@ -67,6 +67,18 @@ Without a graphics card this is slow: a 20-second video took about 2.5 minutes o
 
 On macOS or Linux, `./demo.sh video.mp4 [chunk_seconds] [options]` does the same and activates `.venv` for you.
 
+### Check how accurate the text is
+
+On the **Check accuracy** page, type what was really said, paste the lip reader's text and press **Check accuracy**. It shows the share of words read correctly, the word error rate (WER), a table of counts, and both texts word by word with the wrong, missed and extra words highlighted. Press the example under the buttons to try it.
+
+The same comparison works on two text files from the command line (`--show-errors` lists every mistake):
+
+```powershell
+.\.venv\Scripts\python.exe wer.py truth.txt Another4_transcript.txt --show-errors
+```
+
+WER is the number of wrong, missed and extra words divided by the number of words that were really said, so 0% is perfect and it can go above 100%. Capital letters and punctuation are ignored. The texts are lined up with the edit-distance algorithm (dynamic programming), so one missed word does not turn every word after it into a mistake. The code is in `wer.py`, which needs neither the model nor gradio, and `accuracy_page.py`, which builds the page.
+
 ### Unit tests
 
 With the virtual environment activated:
@@ -74,6 +86,8 @@ With the virtual environment activated:
 ```
 python -m unittest
 ```
+
+or `make test`.
 
 The test that runs the model is skipped if the weights are not downloaded.
 
