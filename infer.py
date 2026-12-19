@@ -28,6 +28,11 @@ from preparation.detectors.mediapipe.detector import LandmarksDetector  # noqa: 
 from preparation.detectors.mediapipe.video_process import VideoProcess  # noqa: E402
 
 DEFAULT_CKPT = os.path.join(ROOT, "weights", "vsr_trlrs2lrs3vox2avsp_base.pth")
+# The value the model was evaluated with. About 10 is much faster on a CPU and usually gives almost the same text.
+DEFAULT_BEAM_SIZE = 40
+BEAM_SIZE_HELP = f"number of sentences the decoder keeps while it searches (default {DEFAULT_BEAM_SIZE}); fewer is faster"
+DEVICES = ["auto", "cpu", "cuda", "mps"]
+DEVICE_HELP = "where the model runs; auto uses an NVIDIA GPU (cuda) if there is one, otherwise the CPU"
 
 
 class LipReadError(Exception):
@@ -76,21 +81,40 @@ def save_crop(video, path):
     vw.release()
 
 
+def pick_device(name="auto"):
+    """Return the torch device for name. "auto" uses CUDA if it is available, otherwise the CPU.
+
+    "auto" does not choose Apple's MPS: on an M-series Mac the beam search, which does many
+    small steps, decoded about 2 times slower on MPS than on the CPU.
+    """
+    available = {"cpu": True, "cuda": torch.cuda.is_available(), "mps": torch.backends.mps.is_available()}
+    if name == "auto":
+        return torch.device("cuda" if available["cuda"] else "cpu")
+    if name not in available:
+        raise LipReadError(f"Unknown device: {name}. Use one of: {', '.join(DEVICES)}")
+    if not available[name]:
+        raise LipReadError(f"The device '{name}' is not available on this computer. Use --device cpu")
+    return torch.device(name)
+
+
 class LipReader:
     """Loads the model once; call transcribe() for as many videos as needed."""
 
-    def __init__(self, ckpt=DEFAULT_CKPT):
+    def __init__(self, ckpt=DEFAULT_CKPT, beam_size=DEFAULT_BEAM_SIZE, device="auto"):
         if not os.path.isfile(ckpt):
             raise LipReadError(f"Model weights not found: {ckpt}\nDownload them with: python download_weights.py")
+        if beam_size < 1:
+            raise LipReadError(f"The beam size must be 1 or more, not {beam_size}")
+        self.device = pick_device(device)
         t0 = time.time()
-        self.model = ModelModule(argparse.Namespace(modality="video"))
+        self.model = ModelModule(argparse.Namespace(modality="video", beam_size=beam_size))
         self.model.model.load_state_dict(torch.load(ckpt, map_location="cpu"))
-        self.model.eval()
+        self.model.to(self.device).eval()
         self.detector = LandmarksDetector()
         self.video_process = VideoProcess(convert_gray=False)
         self.transform = VideoTransform(subset="test")
         self.lock = threading.Lock()  # the model and the detector can only read one video at a time
-        print(f"[model loaded in {time.time() - t0:.1f}s]", file=sys.stderr)
+        print(f"[model loaded on {self.device} in {time.time() - t0:.1f}s]", file=sys.stderr)
 
     def crop_mouth(self, video):
         try:
@@ -115,7 +139,7 @@ class LipReader:
         mouth = self.crop_mouth(video)
         if crop_path:
             save_crop(mouth, crop_path)
-        x = self.transform(torch.tensor(mouth).permute(0, 3, 1, 2))
+        x = self.transform(torch.tensor(mouth).permute(0, 3, 1, 2)).to(self.device)
         print(f"[{len(video)} frames ({len(video) / 25:.1f}s) preprocessed in {time.time() - t0:.1f}s]",
               file=sys.stderr)
 
@@ -131,12 +155,14 @@ def main():
     p.add_argument("video")
     p.add_argument("--ckpt", default=DEFAULT_CKPT)
     p.add_argument("--save-crop", help="Write the 96x96 mouth crop video here (for debugging)")
+    p.add_argument("--beam-size", type=int, default=DEFAULT_BEAM_SIZE, help=BEAM_SIZE_HELP)
+    p.add_argument("--device", choices=DEVICES, default="auto", help=DEVICE_HELP)
     a = p.parse_args()
 
     try:
         if not os.path.isfile(a.video):
             raise LipReadError(f"Video not found: {a.video}")
-        print(LipReader(a.ckpt).transcribe(a.video, a.save_crop))
+        print(LipReader(a.ckpt, a.beam_size, a.device).transcribe(a.video, a.save_crop))
     except LipReadError as e:
         sys.exit(f"Error: {e}")
 

@@ -57,6 +57,12 @@ def parse_args():
         help="Level of signal-to-noise ratio (SNR)",
     )
     parser.add_argument(
+        "--beam-size",
+        type=int,
+        default=40,
+        help="Number of beams for decoding. Fewer beams are faster, more can be slightly more accurate",
+    )
+    parser.add_argument(
         "--debug",
         action="store_true",
         help="Flag to use debug level for logging",

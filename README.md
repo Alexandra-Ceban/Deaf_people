@@ -54,6 +54,29 @@ Without a graphics card this is slow: a 20-second video took about 2.5 minutes o
 
 `demo.py` splits the video into 12-second parts (change with `--chunk-seconds`) and loads the model once for all of them. A part that cannot be read, for example because no face is visible, is reported and marked in the transcript, and the rest still runs. For a single short clip, use `infer.py`.
 
+### Faster lip reading
+
+`infer.py`, `demo.py` and `app.py` accept these options:
+
+- `--beam-size N`: the number of sentences the decoder keeps while it searches. The default is 40. With 10, decoding a 10-second clip on a CPU took 3.2 s instead of 7.2 s and gave the same text.
+- `--device auto|cpu|cuda|mps`: where the model runs. `auto` (the default) uses an NVIDIA GPU if there is one, otherwise the CPU. On an M-series Mac, `mps` was about 2 times slower than the CPU, so `auto` does not choose it.
+
+```powershell
+.\.venv\Scripts\python.exe demo.py another4_20s.mp4 --beam-size 10
+```
+
+On macOS or Linux, `./demo.sh video.mp4 [chunk_seconds] [options]` does the same and activates `.venv` for you.
+
+### Unit tests
+
+With the virtual environment activated:
+
+```
+python -m unittest
+```
+
+The test that runs the model is skipped if the weights are not downloaded.
+
 ## Setup
 
 1. Install PyTorch (pytorch, torchvision, torchaudio) and necessary packages:
