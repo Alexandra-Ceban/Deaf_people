@@ -23,6 +23,8 @@ class ModelModule(LightningModule):
         self.modality = args.modality
         self.text_transform = TextTransform()
         self.token_list = self.text_transform.token_list
+        # More beams can find a slightly better sentence, but decoding takes longer.
+        self.beam_size = getattr(args, "beam_size", 40)
 
         self.model = E2E(len(self.token_list), self.modality, ctc_weight=getattr(args, "ctc_weight", 0.1))
 
@@ -54,7 +56,7 @@ class ModelModule(LightningModule):
     def forward(self, sample):
         # Build the decoder once and use it again for each video: it keeps no state between calls.
         if getattr(self, "beam_search", None) is None:
-            self.beam_search = get_beam_search_decoder(self.model, self.token_list)
+            self.beam_search = get_beam_search_decoder(self.model, self.token_list, beam_size=self.beam_size)
         x = self.model.frontend(sample.unsqueeze(0))
         x = self.model.proj_encoder(x)
         enc_feat, _ = self.model.encoder(x, None)
@@ -119,7 +121,7 @@ class ModelModule(LightningModule):
         self.total_length = 0
         self.total_edit_distance = 0
         self.text_transform = TextTransform()
-        self.beam_search = get_beam_search_decoder(self.model, self.token_list)
+        self.beam_search = get_beam_search_decoder(self.model, self.token_list, beam_size=self.beam_size)
 
     def on_test_epoch_end(self):
         self.log("wer", self.total_edit_distance / self.total_length)

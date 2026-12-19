@@ -28,6 +28,9 @@ from preparation.detectors.mediapipe.detector import LandmarksDetector  # noqa: 
 from preparation.detectors.mediapipe.video_process import VideoProcess  # noqa: E402
 
 DEFAULT_CKPT = os.path.join(ROOT, "weights", "vsr_trlrs2lrs3vox2avsp_base.pth")
+# The value the model was evaluated with. About 10 is much faster on a CPU and usually gives almost the same text.
+DEFAULT_BEAM_SIZE = 40
+BEAM_SIZE_HELP = f"number of sentences the decoder keeps while it searches (default {DEFAULT_BEAM_SIZE}); fewer is faster"
 
 
 class LipReadError(Exception):
@@ -79,11 +82,13 @@ def save_crop(video, path):
 class LipReader:
     """Loads the model once; call transcribe() for as many videos as needed."""
 
-    def __init__(self, ckpt=DEFAULT_CKPT):
+    def __init__(self, ckpt=DEFAULT_CKPT, beam_size=DEFAULT_BEAM_SIZE):
         if not os.path.isfile(ckpt):
             raise LipReadError(f"Model weights not found: {ckpt}\nDownload them with: python download_weights.py")
+        if beam_size < 1:
+            raise LipReadError(f"The beam size must be 1 or more, not {beam_size}")
         t0 = time.time()
-        self.model = ModelModule(argparse.Namespace(modality="video"))
+        self.model = ModelModule(argparse.Namespace(modality="video", beam_size=beam_size))
         self.model.model.load_state_dict(torch.load(ckpt, map_location="cpu"))
         self.model.eval()
         self.detector = LandmarksDetector()
@@ -131,12 +136,13 @@ def main():
     p.add_argument("video")
     p.add_argument("--ckpt", default=DEFAULT_CKPT)
     p.add_argument("--save-crop", help="Write the 96x96 mouth crop video here (for debugging)")
+    p.add_argument("--beam-size", type=int, default=DEFAULT_BEAM_SIZE, help=BEAM_SIZE_HELP)
     a = p.parse_args()
 
     try:
         if not os.path.isfile(a.video):
             raise LipReadError(f"Video not found: {a.video}")
-        print(LipReader(a.ckpt).transcribe(a.video, a.save_crop))
+        print(LipReader(a.ckpt, a.beam_size).transcribe(a.video, a.save_crop))
     except LipReadError as e:
         sys.exit(f"Error: {e}")
 

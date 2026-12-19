@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 import cv2
 
-from infer import DEFAULT_CKPT, LipReader, LipReadError, run_ffmpeg
+from infer import BEAM_SIZE_HELP, DEFAULT_BEAM_SIZE, DEFAULT_CKPT, LipReader, LipReadError, run_ffmpeg
 
 
 def split_video(path, out_dir, seconds):
@@ -77,13 +77,14 @@ def main():
     p.add_argument("video")
     p.add_argument("--chunk-seconds", type=positive_int, default=12)
     p.add_argument("--ckpt", default=DEFAULT_CKPT)
+    p.add_argument("--beam-size", type=positive_int, default=DEFAULT_BEAM_SIZE, help=BEAM_SIZE_HELP)
     a = p.parse_args()
 
     if not os.path.isfile(a.video):
         raise LipReadError(f"Video not found: {a.video}")
     out_file = os.path.splitext(os.path.basename(a.video))[0] + "_transcript.txt"
 
-    reader = LipReader(a.ckpt)
+    reader = LipReader(a.ckpt, a.beam_size)
     parts = []
     with tempfile.TemporaryDirectory() as tmp:
         print(f"Splitting '{a.video}' into {a.chunk_seconds}-second parts...", flush=True)
