@@ -15,7 +15,7 @@ os.environ["GRADIO_ANALYTICS_ENABLED"] = "False"
 import gradio as gr  # noqa: E402
 
 from demo import transcribe_parts  # noqa: E402
-from infer import BEAM_SIZE_HELP, DEFAULT_BEAM_SIZE, DEFAULT_CKPT, LipReader, LipReadError, run_ffmpeg  # noqa: E402
+from infer import BEAM_SIZE_HELP, DEFAULT_BEAM_SIZE, DEFAULT_CKPT, DEVICE_HELP, DEVICES, LipReader, LipReadError, run_ffmpeg  # noqa: E402
 
 PART_SECONDS = 12
 WORDS_PER_CAPTION = 8
@@ -153,13 +153,14 @@ def main():
     p = argparse.ArgumentParser(description="Open the lip reader in a web browser.")
     p.add_argument("--ckpt", default=DEFAULT_CKPT)
     p.add_argument("--beam-size", type=int, default=DEFAULT_BEAM_SIZE, help=BEAM_SIZE_HELP)
+    p.add_argument("--device", choices=DEVICES, default="auto", help=DEVICE_HELP)
     p.add_argument("--port", type=int, help="default: the first free port from 7860")
     p.add_argument("--no-browser", action="store_true", help="do not open the browser automatically")
     a = p.parse_args()
 
     print("Loading the model...", flush=True)
     try:
-        reader = LipReader(a.ckpt, a.beam_size)
+        reader = LipReader(a.ckpt, a.beam_size, a.device)
     except LipReadError as e:
         sys.exit(f"Error: {e}")
 
